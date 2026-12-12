@@ -57,17 +57,17 @@ public class SqlServerDialect extends AbstractHelperDialect {
     @Override
     public String getCountSql(MappedStatement ms, BoundSql boundSql, Object parameterObject, RowBounds rowBounds, CacheKey countKey) {
         String sql = boundSql.getSql();
-        String cacheSql = CACHE_COUNTSQL.get(sql);
-        if (cacheSql != null) {
-            return cacheSql;
-        } else {
-            cacheSql = sql;
+        Page<?> page = getLocalPage();
+        String key = sql;
+        if (page != null && (page.keepOrderBy() || page.keepSubSelectOrderBy())) {
+            key = page.keepOrderBy() + ":" + page.keepSubSelectOrderBy() + ":" + sql;
         }
-        cacheSql = replaceSql.replace(cacheSql);
-        cacheSql = countSqlParser.getSmartCountSql(cacheSql);
-        cacheSql = replaceSql.restore(cacheSql);
-        CACHE_COUNTSQL.put(sql, cacheSql);
-        return cacheSql;
+        String countSql = CACHE_COUNTSQL.get(key);
+        if (countSql == null) {
+            countSql = replaceSql.restore(countSqlParser.getSmartCountSql(replaceSql.replace(sql)));
+            CACHE_COUNTSQL.put(key, countSql);
+        }
+        return countSql;
     }
 
     @Override

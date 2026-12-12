@@ -75,6 +75,57 @@ public class SqlServerCountSqlParserTest {
     }
 
     @Test
+    public void topLimitsRowsBeforeCounting() throws Exception {
+        assertCount(2, "SELECT TOP (?) id FROM t ORDER BY id", 2);
+        assertCount(0, "SELECT TOP 0 id FROM t");
+    }
+
+    @Test
+    public void offsetRequiresOrderingEvenWithoutSortParameters() throws Exception {
+        String sql = "SELECT id FROM t ORDER BY id OFFSET ? ROWS FETCH NEXT ? ROWS ONLY";
+        assertEquals("SELECT count(0) FROM (" + sql + ") table_count", assertCount(2, sql, 1, 2));
+    }
+
+    @Test
+    public void unionOffsetKeepsItsOrdering() throws Exception {
+        String union = "SELECT id AS x FROM t UNION ALL SELECT id AS y FROM t";
+        String ordered = "SELECT * FROM (" + union + ") AS pagehelper_order ORDER BY x OFFSET ? ROWS";
+        assertEquals("SELECT count(0) FROM (" + ordered + ") table_count",
+                assertCount(3, union + " ORDER BY x OFFSET ? ROWS", 5));
+        assertEquals("SELECT count(0) FROM (" + ordered + " FETCH NEXT ? ROWS ONLY) table_count",
+                assertCount(2, union + " ORDER BY x OFFSET ? ROWS FETCH NEXT ? ROWS ONLY", 5, 2));
+    }
+
+    @Test
+    public void nestedTopKeepsTheRowsSelectedByItsOrderBy() throws Exception {
+        String top = "SELECT TOP 1 id FROM t ORDER BY id DESC";
+        String sql = "SELECT u.id FROM (" + top + ") u WHERE u.id = ? ORDER BY CASE WHEN u.id = ? THEN 0 ELSE 1 END";
+        String count = assertCount(1, sql, 4, 2);
+        assertTrue(count, count.contains(top));
+        assertEquals("WITH recent AS (" + top + ") SELECT count(0) FROM recent WHERE id = ?",
+                assertCount(1, "WITH recent AS (" + top + ") SELECT id FROM recent WHERE id = ?", 4));
+    }
+
+    @Test
+    public void countCacheSeparatesOrderingOptions() {
+        SqlServerDialect dialect = new SqlServerDialect();
+        dialect.setProperties(new Properties());
+        BoundSql sql = boundSql("SELECT id FROM (SELECT id FROM t ORDER BY id) u ORDER BY id DESC");
+        Page<?> page = PageHelper.startPage(1, 2);
+        String simple = "SELECT count(0) FROM (SELECT id FROM t) u";
+        assertEquals(simple, dialect.getCountSql(null, sql, null, RowBounds.DEFAULT, new CacheKey()));
+        page.keepSubSelectOrderBy(true);
+        assertEquals("SELECT count(0) FROM (SELECT TOP 100 PERCENT id FROM t ORDER BY id) u",
+                dialect.getCountSql(null, sql, null, RowBounds.DEFAULT, new CacheKey()));
+        page.keepOrderBy(true).keepSubSelectOrderBy(false);
+        assertEquals("SELECT count(0) FROM (SELECT TOP 100 PERCENT id FROM "
+                        + "(SELECT TOP 100 PERCENT id FROM t ORDER BY id) u ORDER BY id DESC) table_count",
+                dialect.getCountSql(null, sql, null, RowBounds.DEFAULT, new CacheKey()));
+        page.keepOrderBy(false);
+        assertEquals(simple, dialect.getCountSql(null, sql, null, RowBounds.DEFAULT, new CacheKey()));
+    }
+
+    @Test
     public void keepOrderByAndUnionUseFirstBranchNames() throws Exception {
         String union = "SELECT id AS first_name FROM t UNION ALL SELECT id AS other_name FROM t ORDER BY first_name";
         String count = assertCount(8, "/*keep orderby*/ " + union);
