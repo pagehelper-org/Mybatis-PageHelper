@@ -25,6 +25,7 @@
 package com.github.pagehelper.dialect.rowbounds;
 
 import com.github.pagehelper.dialect.AbstractRowBoundsDialect;
+import com.github.pagehelper.parser.SqlParserUtil;
 import org.apache.ibatis.cache.CacheKey;
 import org.apache.ibatis.session.RowBounds;
 
@@ -40,8 +41,9 @@ public class Db2RowBoundsDialect extends AbstractRowBoundsDialect {
         int startRow = rowBounds.getOffset() + 1;
         int endRow = rowBounds.getOffset() + rowBounds.getLimit();
         StringBuilder sqlBuilder = new StringBuilder(sql.length() + 120);
+        String query = SqlParserUtil.appendWithPrefix(sqlBuilder, sql);
         sqlBuilder.append("SELECT * FROM (SELECT TMP_PAGE.*,ROWNUMBER() OVER() AS PAGEHELPER_ROW_ID FROM ( \n");
-        sqlBuilder.append(sql);
+        sqlBuilder.append(query);
         sqlBuilder.append("\n ) AS TMP_PAGE) TMP_PAGE WHERE PAGEHELPER_ROW_ID BETWEEN ");
         sqlBuilder.append(startRow);
         sqlBuilder.append(" AND ");
