@@ -52,14 +52,11 @@ public class OracleDialect extends AbstractHelperDialect {
 
     @Override
     public String getPageSql(String sql, Page page, CacheKey pageKey) {
-        String[] withPrefix = SqlParserUtil.splitWithPrefix(sql);
         StringBuilder sqlBuilder = new StringBuilder(sql.length() + 120);
-        if (withPrefix[0] != null) {
-            sqlBuilder.append(withPrefix[0]).append(' ');
-        }
+        String query = SqlParserUtil.appendWithPrefix(sqlBuilder, sql);
         sqlBuilder.append("SELECT * FROM ( ");
         sqlBuilder.append(" SELECT TMP_PAGE.*, ROWNUM PAGEHELPER_ROW_ID FROM ( \n");
-        sqlBuilder.append(withPrefix[1]);
+        sqlBuilder.append(query);
         sqlBuilder.append("\n ) TMP_PAGE)");
         sqlBuilder.append(" WHERE PAGEHELPER_ROW_ID <= ? AND PAGEHELPER_ROW_ID > ?");
         return sqlBuilder.toString();

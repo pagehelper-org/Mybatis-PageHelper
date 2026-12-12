@@ -40,13 +40,10 @@ public class Db2RowBoundsDialect extends AbstractRowBoundsDialect {
     public String getPageSql(String sql, RowBounds rowBounds, CacheKey pageKey) {
         int startRow = rowBounds.getOffset() + 1;
         int endRow = rowBounds.getOffset() + rowBounds.getLimit();
-        String[] withPrefix = SqlParserUtil.splitWithPrefix(sql);
         StringBuilder sqlBuilder = new StringBuilder(sql.length() + 120);
-        if (withPrefix[0] != null) {
-            sqlBuilder.append(withPrefix[0]).append(' ');
-        }
+        String query = SqlParserUtil.appendWithPrefix(sqlBuilder, sql);
         sqlBuilder.append("SELECT * FROM (SELECT TMP_PAGE.*,ROWNUMBER() OVER() AS PAGEHELPER_ROW_ID FROM ( \n");
-        sqlBuilder.append(withPrefix[1]);
+        sqlBuilder.append(query);
         sqlBuilder.append("\n ) AS TMP_PAGE) TMP_PAGE WHERE PAGEHELPER_ROW_ID BETWEEN ");
         sqlBuilder.append(startRow);
         sqlBuilder.append(" AND ");

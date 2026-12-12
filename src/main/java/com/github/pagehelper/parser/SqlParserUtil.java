@@ -1,7 +1,11 @@
 package com.github.pagehelper.parser;
 
 import net.sf.jsqlparser.JSQLParserException;
+import net.sf.jsqlparser.parser.CCJSqlParser;
+import net.sf.jsqlparser.parser.CCJSqlParserConstants;
+import net.sf.jsqlparser.parser.CCJSqlParserUtil;
 import net.sf.jsqlparser.parser.ParseException;
+import net.sf.jsqlparser.parser.Token;
 import net.sf.jsqlparser.statement.Statement;
 import net.sf.jsqlparser.statement.select.Select;
 
@@ -33,74 +37,73 @@ public class SqlParserUtil {
     }
 
     /**
-     * 拆出 WITH 前缀，同时保留原 SQL 文本。未包含 WITH 或无法解析的语句原样返回。
+     * 将前导 WITH 写入分页 SQL，返回需要包裹的查询原文。无需拆分时返回原 SQL。
      */
-    public static String[] splitWithPrefix(String sql) {
-        int start = skipTrivia(sql, 0);
-        if (wordEnd(sql, start) - start == 4 && sql.regionMatches(true, start, "WITH", 0, 4)) {
-            try {
-                Statement statement = parse(sql);
-                if (statement instanceof Select) {
-                    Select select = (Select) statement;
-                    if (select.getWithItemsList() != null && !select.getWithItemsList().isEmpty()) {
-                        int end = findWithEnd(sql, start + 4, select.getWithItemsList().size());
-                        if (end >= 0) {
-                            return new String[] {sql.substring(0, end), sql.substring(end)};
-                        }
-                    }
-                }
-            } catch (RuntimeException e) {
-                // 保留无法解析的原语句
-            }
+    public static String appendWithPrefix(StringBuilder builder, String sql) {
+        int start = skipTrivia(sql);
+        if (!sql.regionMatches(true, start, "WITH", 0, 4) || start + 4 == sql.length()
+                || Character.isJavaIdentifierPart(sql.charAt(start + 4)) || sql.charAt(start + 4) == '#') {
+            return sql;
         }
-        return new String[] {null, sql};
+        int end;
+        try {
+            end = findWithEnd(sql);
+        } catch (ParseException | RuntimeException e) {
+            return sql;
+        }
+        if (end <= 0 || end >= sql.length() || sql.charAt(end - 1) != ')') {
+            return sql;
+        }
+        builder.append(sql, 0, end).append(' ');
+        return sql.substring(end);
     }
 
-    private static int findWithEnd(String sql, int offset, int itemCount) {
+    private static int findWithEnd(String sql) throws ParseException {
+        CCJSqlParser parser = CCJSqlParserUtil.newParser(sql);
+        parser.withSquareBracketQuotation(true);
+        boolean useDefault = SQL_PARSER == SqlParser.DEFAULT;
+        Token token = parser.getToken(0);
+        Statement statement = useDefault ? parser.Statement() : parse(sql);
+        if (!(statement instanceof Select)) {
+            return 0;
+        }
+        Select select = (Select) statement;
+        if (select.getWithItemsList() == null || select.getWithItemsList().isEmpty()) {
+            return 0;
+        }
+        int remaining = select.getWithItemsList().size();
         int depth = 0;
         boolean afterAs = false;
-        while (offset < sql.length()) {
-            int next = skipTrivia(sql, offset);
-            if (next != offset) {
-                offset = next;
-                continue;
+        while (remaining > 0) {
+            token = useDefault ? token.next : parser.getNextToken();
+            if (token == null || token.kind == CCJSqlParserConstants.EOF) {
+                return 0;
             }
-            char ch = sql.charAt(offset);
-            if (ch == '\'' || ch == '"' || ch == '`' || ch == '[') {
-                offset = skipQuoted(sql, offset, ch == '[' ? ']' : ch);
-            } else if ((ch == 'q' || ch == 'Q') && offset + 2 < sql.length()
-                    && sql.charAt(offset + 1) == '\'') {
-                char open = sql.charAt(offset + 2);
-                char close = open == '[' ? ']' : open == '(' ? ')' : open == '{' ? '}' : open == '<' ? '>' : open;
-                int end = sql.indexOf("" + close + '\'', offset + 3);
-                offset = end < 0 ? sql.length() : end + 2;
-            } else if (isWord(ch)) {
-                int end = wordEnd(sql, offset);
-                if (depth == 0 && end - offset == 2 && sql.regionMatches(true, offset, "AS", 0, 2)) {
-                    afterAs = true;
+            if (!useDefault && token.image.contains("\\'")) {
+                return 0;
+            }
+            if (depth == 0 && "AS".equalsIgnoreCase(token.image)) {
+                afterAs = true;
+            } else if ("(".equals(token.image)) {
+                depth++;
+            } else if (")".equals(token.image)) {
+                depth--;
+                if (depth == 0 && afterAs) {
+                    remaining--;
+                    afterAs = false;
                 }
-                offset = end;
-            } else {
-                if (ch == '(') {
-                    depth++;
-                } else if (ch == ')') {
-                    if (--depth < 0) {
-                        return -1;
-                    }
-                    if (depth == 0 && afterAs) {
-                        if (--itemCount == 0) {
-                            return offset + 1;
-                        }
-                        afterAs = false;
-                    }
-                }
-                offset++;
             }
         }
-        return -1;
+        Token body = useDefault ? token.next : parser.getNextToken();
+        if (body == null || !("SELECT".equalsIgnoreCase(body.image)
+                || "VALUES".equalsIgnoreCase(body.image) || "(".equals(body.image))) {
+            return 0;
+        }
+        return token.absoluteEnd - 1;
     }
 
-    private static int skipTrivia(String sql, int offset) {
+    private static int skipTrivia(String sql) {
+        int offset = 0;
         while (offset < sql.length()) {
             if (Character.isWhitespace(sql.charAt(offset))) {
                 offset++;
@@ -117,30 +120,5 @@ public class SqlParserUtil {
             }
         }
         return offset;
-    }
-
-    private static int skipQuoted(String sql, int offset, char quote) {
-        offset++;
-        while (offset < sql.length()) {
-            if (sql.charAt(offset++) == quote) {
-                if (offset < sql.length() && sql.charAt(offset) == quote) {
-                    offset++;
-                } else {
-                    return offset;
-                }
-            }
-        }
-        return offset;
-    }
-
-    private static int wordEnd(String sql, int offset) {
-        while (offset < sql.length() && isWord(sql.charAt(offset))) {
-            offset++;
-        }
-        return offset;
-    }
-
-    private static boolean isWord(char ch) {
-        return Character.isLetterOrDigit(ch) || ch == '_' || ch == '$' || ch == '#';
     }
 }

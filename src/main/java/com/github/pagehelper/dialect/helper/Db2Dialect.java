@@ -52,13 +52,10 @@ public class Db2Dialect extends AbstractHelperDialect {
 
     @Override
     public String getPageSql(String sql, Page page, CacheKey pageKey) {
-        String[] withPrefix = SqlParserUtil.splitWithPrefix(sql);
         StringBuilder sqlBuilder = new StringBuilder(sql.length() + 140);
-        if (withPrefix[0] != null) {
-            sqlBuilder.append(withPrefix[0]).append(' ');
-        }
+        String query = SqlParserUtil.appendWithPrefix(sqlBuilder, sql);
         sqlBuilder.append("SELECT * FROM (SELECT TMP_PAGE.*,ROWNUMBER() OVER() AS PAGEHELPER_ROW_ID FROM ( \n");
-        sqlBuilder.append(withPrefix[1]);
+        sqlBuilder.append(query);
         sqlBuilder.append("\n ) AS TMP_PAGE) TMP_PAGE WHERE PAGEHELPER_ROW_ID BETWEEN ? AND ?");
         return sqlBuilder.toString();
     }

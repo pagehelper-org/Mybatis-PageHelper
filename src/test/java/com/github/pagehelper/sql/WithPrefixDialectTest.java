@@ -1,8 +1,32 @@
+/*
+ * The MIT License (MIT)
+ *
+ * Copyright (c) 2014-2023 abel533@gmail.com
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in
+ * all copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+ * THE SOFTWARE.
+ */
+
 package com.github.pagehelper.sql;
 
 import com.github.pagehelper.Page;
-import com.github.pagehelper.parser.SqlParserUtil;
 import com.github.pagehelper.dialect.helper.Db2Dialect;
+import com.github.pagehelper.dialect.helper.Oracle9iDialect;
 import com.github.pagehelper.dialect.helper.OracleDialect;
 import com.github.pagehelper.dialect.rowbounds.Db2RowBoundsDialect;
 import com.github.pagehelper.dialect.rowbounds.OracleRowBoundsDialect;
@@ -10,49 +34,18 @@ import org.apache.ibatis.cache.CacheKey;
 import org.apache.ibatis.session.RowBounds;
 import org.junit.Test;
 
+import java.util.Collections;
+
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
 
 public class WithPrefixDialectTest {
 
-    private static final String WITH_SQL = "WITH cte AS (SELECT id FROM users) SELECT id FROM cte";
-
     @Test
-    public void db2PageSqlHoistsWithPrefix() {
-        String pageSql = new Db2Dialect().getPageSql(WITH_SQL, new Page(1, 10), new CacheKey());
-        assertTrue(pageSql, pageSql.startsWith("WITH cte AS"));
-        assertTrue(pageSql, pageSql.contains("ROWNUMBER()"));
-        assertFalse(pageSql, pageSql.contains("FROM ( \nWITH"));
-    }
-
-    @Test
-    public void db2RowBoundsPageSqlHoistsWithPrefix() {
-        String pageSql = new Db2RowBoundsDialect().getPageSql(WITH_SQL, new RowBounds(0, 10), new CacheKey());
-        assertTrue(pageSql, pageSql.startsWith("WITH cte AS"));
-        assertFalse(pageSql, pageSql.contains("FROM ( \nWITH"));
-    }
-
-    @Test
-    public void oraclePageSqlHoistsWithPrefix() {
-        String pageSql = new OracleDialect().getPageSql(WITH_SQL, new Page(1, 10), new CacheKey());
-        assertTrue(pageSql, pageSql.startsWith("WITH cte AS"));
-        assertFalse(pageSql, pageSql.contains("FROM ( \nWITH"));
-    }
-
-    @Test
-    public void oracleRowBoundsPageSqlHoistsWithPrefix() {
-        String pageSql = new OracleRowBoundsDialect().getPageSql(WITH_SQL, new RowBounds(10, 10), new CacheKey());
-        assertTrue(pageSql, pageSql.startsWith("WITH cte AS"));
-        assertFalse(pageSql, pageSql.contains("FROM ( \nWITH"));
-    }
-
-    @Test
-    public void pageSqlWithoutWithPrefixUnchanged() {
-        assertEquals(
-                "SELECT * FROM (SELECT TMP_PAGE.*,ROWNUMBER() OVER() AS PAGEHELPER_ROW_ID FROM ( \n"
-                        + "SELECT id FROM users\n ) AS TMP_PAGE) TMP_PAGE WHERE PAGEHELPER_ROW_ID BETWEEN ? AND ?",
-                new Db2Dialect().getPageSql("SELECT id FROM users", new Page(1, 10), new CacheKey()));
+    public void reportedRecursiveCteIsHoisted() {
+        assertPageSql("WITH cte (id, parent_id, level) AS (SELECT id, parent_id, 0 FROM users "
+                        + "WHERE parent_id IS NULL  -- 根节点条件\r\n\r\nUNION ALL SELECT t.id, t.parent_id, cte.level + 1 "
+                        + "FROM users t, cte WHERE cte.id = t.parent_id AND cte.LEVEL<10)",
+                "\r\nSELECT id, parent_id, level FROM cte");
     }
 
     @Test
@@ -60,74 +53,81 @@ public class WithPrefixDialectTest {
         String[] comments = {"/* trace */ ", "/* trace */\n", "/* one */ /* two */\n",
                 "-- trace\n", "-- trace\r\n", "-- trace\r", "/* one */ -- two\n  "};
         for (String comment : comments) {
-            assertAllDialects(comment + "WITH cte AS (SELECT id FROM users)", " SELECT id FROM cte");
+            assertPageSql(comment + "wItH cte AS (SELECT id FROM users)", " SELECT id FROM cte");
         }
     }
 
     @Test(timeout = 1000)
     public void manyLeadingCommentsWithoutWithDoNotBlock() {
-        StringBuilder sql = new StringBuilder();
-        for (int i = 0; i < 128; i++) {
-            sql.append("/* trace */");
-        }
-        sql.append("SELECT id FROM users");
-        assertEquals("SELECT * FROM (SELECT TMP_PAGE.*,ROWNUMBER() OVER() AS PAGEHELPER_ROW_ID FROM ( \n"
-                        + sql + "\n ) AS TMP_PAGE) TMP_PAGE WHERE PAGEHELPER_ROW_ID BETWEEN ? AND ?",
-                new Db2Dialect().getPageSql(sql.toString(), new Page(1, 10), new CacheKey()));
+        assertPageSql("", String.join("", Collections.nCopies(128, "/* trace */")) + "SELECT id FROM users");
     }
 
     @Test
     public void originalExpressionsHintsAndParametersArePreserved() {
-        assertAllDialects("WITH cte AS (SELECT id FROM users WHERE id = ?)",
-                "\nSELECT /*+ FULL(cte) */ COUNT(UNIQUE id) OVER () FROM cte WHERE id = ?");
+        assertPageSql("WITH cte AS (SELECT id FROM users WHERE id = ?)",
+                "\nSELECT /*+ FULL(cte) */ COUNT(UNIQUE id) OVER () FROM cte WHERE id = ? -- tail");
     }
 
     @Test
     public void multipleCtesQuotesAndCommentsDoNotChangeTheBoundary() {
-        assertAllDialects("WITH \"cte) AS\" (id) AS (SELECT ')' FROM users /* ) AS */), "
+        assertPageSql("WITH \"cte) AS\" (id) AS (SELECT ')' FROM users /* ) AS */), "
                         + "b AS (SELECT id FROM \"cte) AS\" WHERE id = ?)",
                 "\nSELECT id FROM b UNION ALL SELECT id FROM b");
     }
 
     @Test
-    public void reportedRecursiveCteIsHoisted() {
-        assertAllDialects("WITH cte (id, parent_id, level) AS (SELECT id, parent_id, 0 FROM users "
-                        + "WHERE parent_id IS NULL UNION ALL SELECT t.id, t.parent_id, cte.level + 1 "
-                        + "FROM users t, cte WHERE cte.id = t.parent_id AND cte.LEVEL<10)",
-                "\nSELECT id, parent_id, level FROM cte");
+    public void nestedCteStaysInsideTheOuterCte() {
+        assertPageSql("WITH c AS (WITH nested AS (SELECT id FROM users) SELECT id FROM nested)",
+                " /* outer */ SELECT id FROM c");
     }
 
     @Test
-    public void invalidAndNonSelectStatementsAreUnchanged() {
-        for (String sql : new String[] {"WITH broken AS (", "WITH cte AS (SELECT id FROM users) SELECT FROM ???",
+    public void parenthesizedQueryStaysInsideTheWrapper() {
+        assertPageSql("WITH c AS (SELECT id FROM users)", " (SELECT id FROM c)");
+    }
+
+    @Test
+    public void nationalQuotedLiteralDoesNotEndTheCte() {
+        assertPageSql("WITH c AS (SELECT nq'[it's ) ok]' AS txt FROM dual)", " SELECT txt FROM c");
+    }
+
+    @Test
+    public void dollarQuotedLiteralDoesNotEndTheCte() {
+        assertPageSql("WITH c AS (SELECT $$)$$ AS txt)", " SELECT txt FROM c");
+    }
+
+    @Test
+    public void statementsWithoutAValidWithSelectKeepTheirOriginalText() {
+        for (String sql : new String[]{"SELECT id FROM users", "WITH broken AS (",
+                "WITH cte AS (SELECT id FROM users) SELECT FROM ???",
+                "WITH a AS (SELECT id FROM users) WITH b AS (SELECT id FROM a) SELECT id FROM b",
                 "WITH cte AS (SELECT id FROM users) INSERT INTO other_users SELECT id FROM cte"}) {
-            String[] split = SqlParserUtil.splitWithPrefix(sql);
-            assertEquals(null, split[0]);
-            assertEquals(sql, split[1]);
+            assertPageSql("", sql);
         }
     }
 
-    private void assertAllDialects(String prefix, String body) {
+    private void assertPageSql(String prefix, String body) {
         String sql = prefix + body;
-        String[] split = SqlParserUtil.splitWithPrefix(sql);
-        assertEquals(prefix, split[0]);
-        assertEquals(body, split[1]);
-        assertEquals(prefix + " SELECT * FROM (SELECT TMP_PAGE.*,ROWNUMBER() OVER() AS PAGEHELPER_ROW_ID FROM ( \n"
+        String outer = prefix.isEmpty() ? "" : prefix + " ";
+        assertEquals(outer + "SELECT * FROM (SELECT TMP_PAGE.*,ROWNUMBER() OVER() AS PAGEHELPER_ROW_ID FROM ( \n"
                         + body + "\n ) AS TMP_PAGE) TMP_PAGE WHERE PAGEHELPER_ROW_ID BETWEEN ? AND ?",
                 new Db2Dialect().getPageSql(sql, new Page(2, 10), new CacheKey()));
-        assertEquals(prefix + " SELECT * FROM (  SELECT TMP_PAGE.*, ROWNUM PAGEHELPER_ROW_ID FROM ( \n"
+        assertEquals(outer + "SELECT * FROM (  SELECT TMP_PAGE.*, ROWNUM PAGEHELPER_ROW_ID FROM ( \n"
                         + body + "\n ) TMP_PAGE) WHERE PAGEHELPER_ROW_ID <= ? AND PAGEHELPER_ROW_ID > ?",
                 new OracleDialect().getPageSql(sql, new Page(2, 10), new CacheKey()));
-        assertEquals(prefix + " SELECT * FROM (SELECT TMP_PAGE.*,ROWNUMBER() OVER() AS PAGEHELPER_ROW_ID FROM ( \n"
+        assertEquals(outer + "SELECT * FROM (  SELECT TMP_PAGE.*, ROWNUM PAGEHELPER_ROW_ID FROM ( \n"
+                        + body + "\n ) TMP_PAGE WHERE ROWNUM <= ?  ) WHERE PAGEHELPER_ROW_ID > ? ",
+                new Oracle9iDialect().getPageSql(sql, new Page(2, 10), new CacheKey()));
+        assertEquals(outer + "SELECT * FROM (SELECT TMP_PAGE.*,ROWNUMBER() OVER() AS PAGEHELPER_ROW_ID FROM ( \n"
                         + body + "\n ) AS TMP_PAGE) TMP_PAGE WHERE PAGEHELPER_ROW_ID BETWEEN 11 AND 20",
                 new Db2RowBoundsDialect().getPageSql(sql, new RowBounds(10, 10), new CacheKey()));
-        assertEquals(prefix + " SELECT * FROM (  SELECT TMP_PAGE.*, ROWNUM PAGEHELPER_ROW_ID FROM ( \n"
+        assertEquals(outer + "SELECT * FROM (  SELECT TMP_PAGE.*, ROWNUM PAGEHELPER_ROW_ID FROM ( \n"
                         + body + "\n ) TMP_PAGE WHERE ROWNUM <= 20 ) WHERE PAGEHELPER_ROW_ID > 10",
                 new OracleRowBoundsDialect().getPageSql(sql, new RowBounds(10, 10), new CacheKey()));
-        assertEquals(prefix + "  SELECT TMP_PAGE.*, ROWNUM PAGEHELPER_ROW_ID FROM ( \n"
+        assertEquals(outer + " SELECT TMP_PAGE.*, ROWNUM PAGEHELPER_ROW_ID FROM ( \n"
                         + body + "\n ) TMP_PAGE WHERE ROWNUM <= 10",
                 new OracleRowBoundsDialect().getPageSql(sql, new RowBounds(0, 10), new CacheKey()));
-        assertEquals(prefix + " \n" + body + "\n",
+        assertEquals("\n" + sql + "\n",
                 new OracleRowBoundsDialect().getPageSql(sql, new RowBounds(0, 0), new CacheKey()));
     }
 }
