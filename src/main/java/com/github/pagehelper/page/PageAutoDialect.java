@@ -62,6 +62,8 @@ public class PageAutoDialect {
         registerDialectAlias("phoenix", HsqldbDialect.class);
 
         registerDialectAlias("postgresql", PostgreSqlDialect.class);
+        // Apache IoTDB tree model
+        registerDialectAlias("iotdb", IoTDBDialect.class);
 
         registerDialectAlias("mysql", MySqlDialect.class);
         registerDialectAlias("mariadb", MySqlDialect.class);
@@ -144,10 +146,34 @@ public class PageAutoDialect {
         final String url = jdbcUrl.toLowerCase();
         for (String dialect : dialectAliasMap.keySet()) {
             if (url.contains(":" + dialect.toLowerCase() + ":")) {
+                if (IoTDBDialect.class == dialectAliasMap.get(dialect) && isIotdbNonTreeModelUrl(url)) {
+                    continue;
+                }
                 return dialect;
             }
         }
         return null;
+    }
+
+    /**
+     * IoTDB uses the same JDBC URL prefix for different SQL dialects; an explicit non-tree sql_dialect must not map to
+     * the tree-model dialect.
+     */
+    private static boolean isIotdbNonTreeModelUrl(String url) {
+        int queryStart = url.indexOf('?');
+        if (queryStart < 0) {
+            return false;
+        }
+        for (String parameter : url.substring(queryStart + 1).split("&")) {
+            int equalsIndex = parameter.indexOf('=');
+            if (equalsIndex > 0
+                    && "sql_dialect".equalsIgnoreCase(parameter.substring(0, equalsIndex))) {
+                if (!"tree".equalsIgnoreCase(parameter.substring(equalsIndex + 1).trim())) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     //获取当前的代理对象
