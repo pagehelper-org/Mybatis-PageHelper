@@ -41,6 +41,8 @@ static {
     registerDialectAlias("phoenix",HsqldbDialect.class);
 
     registerDialectAlias("postgresql",PostgreSqlDialect.class);
+    // Apache IoTDB tree model
+    registerDialectAlias("iotdb",IoTDBDialect.class);
 
     registerDialectAlias("mysql",MySqlDialect.class);
     registerDialectAlias("mariadb",MySqlDialect.class);
