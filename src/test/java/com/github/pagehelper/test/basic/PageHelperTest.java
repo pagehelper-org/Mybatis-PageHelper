@@ -199,4 +199,12 @@ public class PageHelperTest {
             sqlSession.close();
         }
     }
+
+    @Test
+    public void testLargePageNumDoesNotOverflowStartRow() {
+        // startRow and endRow are long, but (pageNum - 1) * pageSize was computed as int
+        Page<Object> page = new Page<>(2099999999, 100);
+        assertEquals(209999999800L, page.getStartRow());
+        assertEquals(209999999900L, page.getEndRow());
+    }
 }
