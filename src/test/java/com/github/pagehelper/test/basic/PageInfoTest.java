@@ -314,4 +314,29 @@ public class PageInfoTest {
             sqlSession.close();
         }
     }
+
+    /**
+     * 页码超出总页数时，isLastPage 应为 true
+     */
+    @Test
+    public void testPageNoExceedsPages() {
+        SqlSession sqlSession = MybatisHelper.getSqlSession();
+        UserMapper userMapper = sqlSession.getMapper(UserMapper.class);
+        try {
+            //共 183 条数据，每页 10 条共 19 页；请求第 20 页（超出页码范围）
+            PageHelper.startPage(20, 10);
+            List<User> list = userMapper.selectAll();
+            PageInfo<User> page = new PageInfo<User>(list);
+
+            assertEquals(20, page.getPageNum());
+            assertEquals(0, page.getSize());
+            assertEquals(183, page.getTotal());
+            assertEquals(19, page.getPages());
+            assertEquals(false, page.isIsFirstPage());
+            assertEquals(true, page.isIsLastPage());
+            assertEquals(false, page.isHasNextPage());
+        } finally {
+            sqlSession.close();
+        }
+    }
 }

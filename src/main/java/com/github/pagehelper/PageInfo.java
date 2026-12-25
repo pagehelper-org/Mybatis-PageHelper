@@ -262,7 +262,7 @@ public class PageInfo<T> extends PageSerializable<T> {
      */
     private void judgePageBoudary() {
         isFirstPage = pageNum == 1;
-        isLastPage = pageNum == pages || pages == 0;
+        isLastPage = pageNum >= pages || pages == 0;
         hasPreviousPage = pageNum > 1;
         hasNextPage = pageNum < pages;
     }
