@@ -340,9 +340,12 @@ public class PageAutoDialect {
         //指定的 Helper 数据库方言，和  不同
         String dialect = properties.getProperty("helperDialect");
         //运行时获取数据源
-        String runtimeDialect = properties.getProperty("autoRuntimeDialect");
+        Object runtimeDialect = properties.get("autoRuntimeDialect");
+        boolean autoRuntimeDialect = runtimeDialect instanceof Boolean
+                ? (Boolean) runtimeDialect
+                : Boolean.parseBoolean(properties.getProperty("autoRuntimeDialect"));
         //1.动态多数据源
-        if (StringUtil.isNotEmpty(runtimeDialect) && "TRUE".equalsIgnoreCase(runtimeDialect)) {
+        if (autoRuntimeDialect) {
             this.autoDialect = false;
         }
         //2.动态获取方言
