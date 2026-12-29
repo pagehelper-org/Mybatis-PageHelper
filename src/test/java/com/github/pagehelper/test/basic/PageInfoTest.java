@@ -24,6 +24,7 @@
 
 package com.github.pagehelper.test.basic;
 
+import com.github.pagehelper.Page;
 import com.github.pagehelper.PageHelper;
 import com.github.pagehelper.PageInfo;
 import com.github.pagehelper.PageSerializable;
@@ -38,6 +39,35 @@ import java.util.List;
 import static org.junit.Assert.assertEquals;
 
 public class PageInfoTest {
+
+    @Test
+    public void testMappedPageInfoOnPartialLastPage() {
+        try (SqlSession sqlSession = MybatisHelper.getSqlSession()) {
+            UserMapper mapper = sqlSession.getMapper(UserMapper.class);
+            Page<User> page = PageHelper.startPage(19, 10).doSelectPage(mapper::selectAll);
+            PageInfo<Integer> ids = page.toPageInfo(User::getId);
+
+            assertEquals(183, ids.getTotal());
+            assertEquals(3, ids.getSize());
+            assertEquals(page.get(0).getId(), ids.getList().get(0).intValue());
+            assertEquals(181, ids.getStartRow());
+            assertEquals(183, ids.getEndRow());
+        }
+    }
+
+    @Test
+    public void testMappedPageInfoOnEmptyPage() {
+        try (SqlSession sqlSession = MybatisHelper.getSqlSession()) {
+            UserMapper mapper = sqlSession.getMapper(UserMapper.class);
+            Page<User> page = PageHelper.startPage(20, 10).doSelectPage(mapper::selectAll);
+            PageInfo<Integer> ids = page.toPageInfo(User::getId);
+
+            assertEquals(183, ids.getTotal());
+            assertEquals(0, ids.getSize());
+            assertEquals(0, ids.getStartRow());
+            assertEquals(0, ids.getEndRow());
+        }
+    }
 
     /**
      * 使用Mapper接口调用时，使用PageHelper.startPage效果更好，不需要添加Mapper接口参数
