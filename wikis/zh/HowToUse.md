@@ -1,6 +1,6 @@
 ## 使用方法
 
-### 1. 引入分页插件 <a href="https://maven-badges.herokuapp.com/maven-central/com.github.pagehelper/pagehelper"><img src="https://maven-badges.herokuapp.com/maven-central/com.github.pagehelper/pagehelper/badge.svg"/></a>
+### 1. 引入分页插件 <a href="https://central.sonatype.com/artifact/com.github.pagehelper/pagehelper"><img src="https://img.shields.io/maven-central/v/com.github.pagehelper/pagehelper"/></a>
 
 #### 1). 使用 Maven
 
@@ -25,7 +25,7 @@ dependencies {
 }
 ```
 
-#### 3). 使用 Spring Boot 时 <a href="https://maven-badges.herokuapp.com/maven-central/com.github.pagehelper/pagehelper-spring-boot-starter"><img src="https://maven-badges.herokuapp.com/maven-central/com.github.pagehelper/pagehelper-spring-boot-starter/badge.svg"/></a>
+#### 3). 使用 Spring Boot 时 <a href="https://central.sonatype.com/artifact/com.github.pagehelper/pagehelper-spring-boot-starter"><img src="https://img.shields.io/maven-central/v/com.github.pagehelper/pagehelper-spring-boot-starter"/></a>
 
 Maven：
 
