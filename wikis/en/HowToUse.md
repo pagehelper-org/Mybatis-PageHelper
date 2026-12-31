@@ -1,6 +1,6 @@
 ## HOW TO USE
 
-### 1. Installation <a href="https://maven-badges.herokuapp.com/maven-central/com.github.pagehelper/pagehelper"><img src="https://maven-badges.herokuapp.com/maven-central/com.github.pagehelper/pagehelper/badge.svg"/></a>
+### 1. Installation <a href="https://central.sonatype.com/artifact/com.github.pagehelper/pagehelper"><img src="https://img.shields.io/maven-central/v/com.github.pagehelper/pagehelper"/></a>
 
 #### 1). Using Maven
 
@@ -25,7 +25,7 @@ dependencies {
 }
 ```
 
-#### 3). When using Spring Boot <a href="https://maven-badges.herokuapp.com/maven-central/com.github.pagehelper/pagehelper-spring-boot-starter"><img src="https://maven-badges.herokuapp.com/maven-central/com.github.pagehelper/pagehelper-spring-boot-starter/badge.svg"/></a>
+#### 3). When using Spring Boot <a href="https://central.sonatype.com/artifact/com.github.pagehelper/pagehelper-spring-boot-starter"><img src="https://img.shields.io/maven-central/v/com.github.pagehelper/pagehelper-spring-boot-starter"/></a>
 
 Maven：
 

@@ -3,7 +3,7 @@
 # MyBatis Pagination - PageHelper
 
 [![Build Status](https://travis-ci.org/pagehelper/Mybatis-PageHelper.svg?branch=master)](https://travis-ci.org/pagehelper/Mybatis-PageHelper)
-[![Maven central](https://maven-badges.herokuapp.com/maven-central/com.github.pagehelper/pagehelper/badge.svg)](https://maven-badges.herokuapp.com/maven-central/com.github.pagehelper/pagehelper)
+[![Maven central](https://img.shields.io/maven-central/v/com.github.pagehelper/pagehelper)](https://central.sonatype.com/artifact/com.github.pagehelper/pagehelper)
 
 [中文版文档](README.md)
 
